@@ -1,0 +1,72 @@
+name: SideStoreMusicWidget
+
+options:
+  bundleIdPrefix: com.personal
+  deploymentTarget:
+    iOS: "16.1"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_ALLOWED: NO
+    DEVELOPMENT_TEAM: ""
+    ENABLE_BITCODE: NO
+
+targets:
+  # Compiled as a static library so SideStoreMusicWidget.appex is 100% self-contained
+  # (zero @rpath/SideStoreShared.framework dependency) while keeping the exact Swift
+  # module name `SideStoreShared` required by ActivityKit to match the main app.
+  SideStoreShared:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources:
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: SideStoreShared
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  SideStoreMusicWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources:
+      - path: Extensions/MusicWidget
+        excludes:
+          - Info.plist
+    info:
+      path: Extensions/MusicWidget/Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: SideStoreMusicWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.sidestorestarter.SideStoreMusicWidget
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - target: SideStoreShared
+      - sdk: WidgetKit.framework
+      - sdk: ActivityKit.framework
+      - sdk: SwiftUI.framework
+
+schemes:
+  SideStoreMusicWidget:
+    build:
+      targets:
+        SideStoreMusicWidget: all
+    archive:
+      config: Release

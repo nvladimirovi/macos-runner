@@ -1,0 +1,96 @@
+name: Build SideStoreMusicWidget (.appex)
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-widget:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & Swift version
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned SideStoreMusicWidget.appex (iOS arm64)
+        run: |
+          xcodebuild build \
+            -project SideStoreMusicWidget.xcodeproj \
+            -scheme SideStoreMusicWidget \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            SYMROOT="$PWD/build/Derived" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify self-contained .appex bundle
+        run: |
+          APPEX="build/Derived/Release-iphoneos/SideStoreMusicWidget.appex"
+          test -d "$APPEX"
+          test -f "$APPEX/SideStoreMusicWidget"
+          test -f "$APPEX/Info.plist"
+
+          echo "=== Mach-O Binary Info ==="
+          file "$APPEX/SideStoreMusicWidget"
+          ls -lh "$APPEX/SideStoreMusicWidget"
+
+          echo "=== Linked Libraries (otool -L) ==="
+          otool -L "$APPEX/SideStoreMusicWidget"
+
+          # Ensure SideStoreShared was statically linked (no @rpath/SideStoreShared.framework)
+          if otool -L "$APPEX/SideStoreMusicWidget" | grep -q "SideStoreShared"; then
+            echo "ERROR: SideStoreMusicWidget still dynamically links SideStoreShared!" >&2
+            exit 1
+          fi
+
+          echo "=== Compiled Info.plist ==="
+          plutil -p "$APPEX/Info.plist"
+
+      - name: Package SideStoreMusicWidget.appex.zip
+        run: |
+          mkdir -p dist
+          (cd build/Derived/Release-iphoneos && zip -qry "$OLDPWD/dist/SideStoreMusicWidget.appex.zip" SideStoreMusicWidget.appex)
+          (cd dist && shasum -a 256 SideStoreMusicWidget.appex.zip > SideStoreMusicWidget.appex.sha256)
+          ls -lh dist/
+          cat dist/SideStoreMusicWidget.appex.sha256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStoreMusicWidget-appex
+          path: |
+            dist/SideStoreMusicWidget.appex.zip
+            dist/SideStoreMusicWidget.appex.sha256
+
+      - name: Publish rolling release (latest-widget)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-widget
+          name: Latest SideStoreMusicWidget.appex
+          body: |
+            Unsigned macOS/Xcode-compiled `SideStoreMusicWidget.appex` (iOS 16.1+ Lock Screen & Dynamic Island Live Activity player).
+
+            **Direct download URL:**
+            `https://github.com/${{ github.repository }}/releases/download/latest-widget/SideStoreMusicWidget.appex.zip`
+
+            Commit: `${{ github.sha }}`
+          make_latest: true
+          files: |
+            dist/SideStoreMusicWidget.appex.zip
+            dist/SideStoreMusicWidget.appex.sha256
