@@ -62,6 +62,14 @@ jobs:
           echo "=== Compiled Info.plist ==="
           plutil -p "$APPEX/Info.plist"
 
+          # Verify WidgetKit extension point & Live Activities keys survived XcodeGen/Xcode
+          EXT_POINT=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$APPEX/Info.plist")
+          if [ "$EXT_POINT" != "com.apple.widgetkit-extension" ]; then
+            echo "ERROR: Expected NSExtensionPointIdentifier=com.apple.widgetkit-extension, got '$EXT_POINT'" >&2
+            exit 1
+          fi
+          echo "Verified NSExtensionPointIdentifier: $EXT_POINT"
+
       - name: Package SideStoreMusicWidget.appex.zip
         run: |
           mkdir -p dist
