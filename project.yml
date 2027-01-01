@@ -22,11 +22,12 @@ settings:
     CODE_SIGNING_ALLOWED: NO
     DEVELOPMENT_TEAM: ""
     ENABLE_BITCODE: NO
+    ENABLE_APPINTENTS_DEPLOYMENT_AWARE_PROCESSING: NO
 
 targets:
   # Compiled as a static library so SideStoreMusicWidget.appex is 100% self-contained
   # (zero @rpath/SideStoreShared.framework dependency) while keeping the exact Swift
-  # module name `SideStoreShared` required by ActivityKit to match the main app.
+  # module name `SideStoreShared` required by ActivityKit & AppIntents to match the main app.
   SideStoreShared:
     type: library.static
     platform: iOS
@@ -39,6 +40,9 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
 
   SideStoreMusicWidget:
     type: app-extension
@@ -60,12 +64,38 @@ targets:
       - target: SideStoreShared
       - sdk: WidgetKit.framework
       - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
+      - sdk: SwiftUI.framework
+
+  # Tiny unsigned stub host app so Xcode runs `appintentsmetadataprocessor` and emits
+  # `SideStoreStarter.app/Metadata.appintents/` for the shared Live Activity intents.
+  SideStoreStarter:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources:
+      - path: HostStub
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: SideStoreStarter
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.sidestorestarter
+        INFOPLIST_FILE: HostStub/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - target: SideStoreShared
+      - target: SideStoreMusicWidget
+        embed: true
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
       - sdk: SwiftUI.framework
 
 schemes:
   SideStoreMusicWidget:
     build:
       targets:
+        SideStoreStarter: all
         SideStoreMusicWidget: all
     archive:
       config: Release

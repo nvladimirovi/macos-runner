@@ -4,6 +4,9 @@ import WidgetKit
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
+#if canImport(AppIntents)
+import AppIntents
+#endif
 import SideStoreShared
 
 @main
@@ -309,34 +312,73 @@ private struct LockScreenTransportRow: View {
         let spacing: CGFloat = compact ? 28 : 40
 
         HStack(spacing: spacing) {
-            Link(destination: URL(string: "sidestorestarter://player/prev")!) {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: compact ? 17 : 20, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .frame(width: compact ? 38 : 46, height: compact ? 30 : 36)
-            }
+            #if canImport(AppIntents)
+            if #available(iOS 17.0, *) {
+                Button(intent: MusicPreviousTrackIntent()) {
+                    prevIcon
+                }
+                .buttonStyle(.plain)
 
-            Link(destination: URL(string: "sidestorestarter://player/toggle")!) {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: compact ? 20 : 24, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: compact ? 48 : 58, height: compact ? 32 : 38)
-                    .background(
+                Button(intent: MusicTogglePlayIntent()) {
+                    toggleIcon(accent: accent)
+                }
+                .buttonStyle(.plain)
+
+                Button(intent: MusicNextTrackIntent()) {
+                    nextIcon
+                }
+                .buttonStyle(.plain)
+            } else {
+                legacyLinkRow(accent: accent)
+            }
+            #else
+            legacyLinkRow(accent: accent)
+            #endif
+        }
+    }
+
+    private var prevIcon: some View {
+        Image(systemName: "backward.fill")
+            .font(.system(size: compact ? 17 : 20, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.92))
+            .frame(width: compact ? 38 : 46, height: compact ? 30 : 36)
+            .contentShape(Rectangle())
+    }
+
+    private func toggleIcon(accent: Color) -> some View {
+        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+            .font(.system(size: compact ? 20 : 24, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: compact ? 48 : 58, height: compact ? 32 : 38)
+            .background(
+                Capsule()
+                    .fill(accent.opacity(0.36))
+                    .overlay(
                         Capsule()
-                            .fill(accent.opacity(0.36))
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(accent.opacity(0.55), lineWidth: 0.8)
-                            )
+                            .strokeBorder(accent.opacity(0.55), lineWidth: 0.8)
                     )
-            }
+            )
+            .contentShape(Capsule())
+    }
 
-            Link(destination: URL(string: "sidestorestarter://player/next")!) {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: compact ? 17 : 20, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .frame(width: compact ? 38 : 46, height: compact ? 30 : 36)
-            }
+    private var nextIcon: some View {
+        Image(systemName: "forward.fill")
+            .font(.system(size: compact ? 17 : 20, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.92))
+            .frame(width: compact ? 38 : 46, height: compact ? 30 : 36)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func legacyLinkRow(accent: Color) -> some View {
+        Link(destination: URL(string: "sidestorestarter://player/prev")!) {
+            prevIcon
+        }
+        Link(destination: URL(string: "sidestorestarter://player/toggle")!) {
+            toggleIcon(accent: accent)
+        }
+        Link(destination: URL(string: "sidestorestarter://player/next")!) {
+            nextIcon
         }
     }
 }

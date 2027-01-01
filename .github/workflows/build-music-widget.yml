@@ -27,7 +27,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build unsigned SideStoreMusicWidget.appex (iOS arm64)
+      - name: Build unsigned SideStoreMusicWidget.appex + AppIntents metadata (iOS arm64)
         run: |
           xcodebuild build \
             -project SideStoreMusicWidget.xcodeproj \
@@ -39,9 +39,13 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Verify self-contained .appex bundle
+      - name: Verify self-contained .appex bundle & Metadata.appintents
         run: |
-          APPEX="build/Derived/Release-iphoneos/SideStoreMusicWidget.appex"
+          HOST_APP="build/Derived/Release-iphoneos/SideStoreStarter.app"
+          APPEX="$HOST_APP/PlugIns/SideStoreMusicWidget.appex"
+          if [ ! -d "$APPEX" ]; then
+            APPEX="build/Derived/Release-iphoneos/SideStoreMusicWidget.appex"
+          fi
           test -d "$APPEX"
           test -f "$APPEX/SideStoreMusicWidget"
           test -f "$APPEX/Info.plist"
@@ -62,7 +66,7 @@ jobs:
           echo "=== Compiled Info.plist ==="
           plutil -p "$APPEX/Info.plist"
 
-          # Verify WidgetKit extension point & Live Activities keys survived XcodeGen/Xcode
+          # Verify WidgetKit extension point survived XcodeGen/Xcode
           EXT_POINT=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$APPEX/Info.plist")
           if [ "$EXT_POINT" != "com.apple.widgetkit-extension" ]; then
             echo "ERROR: Expected NSExtensionPointIdentifier=com.apple.widgetkit-extension, got '$EXT_POINT'" >&2
@@ -70,10 +74,33 @@ jobs:
           fi
           echo "Verified NSExtensionPointIdentifier: $EXT_POINT"
 
+          echo "=== AppIntents Metadata Check ==="
+          APP_META="$HOST_APP/Metadata.appintents"
+          ls -la "$APP_META"
+          test -f "$APP_META/extract.actionsdata"
+          for INTENT in MusicTogglePlayIntent MusicNextTrackIntent MusicPreviousTrackIntent; do
+            if ! grep -q "$INTENT" "$APP_META/extract.actionsdata"; then
+              echo "ERROR: $INTENT missing from $APP_META/extract.actionsdata!" >&2
+              exit 1
+            fi
+          done
+          echo "Verified all 3 interactive LiveActivity/AudioPlayback intents in Metadata.appintents!"
+
       - name: Package SideStoreMusicWidget.appex.zip
         run: |
-          mkdir -p dist
-          (cd build/Derived/Release-iphoneos && zip -qry "$OLDPWD/dist/SideStoreMusicWidget.appex.zip" SideStoreMusicWidget.appex)
+          rm -rf stage dist
+          mkdir -p stage/AppMetadata dist
+
+          HOST_APP="build/Derived/Release-iphoneos/SideStoreStarter.app"
+          APPEX="$HOST_APP/PlugIns/SideStoreMusicWidget.appex"
+          if [ ! -d "$APPEX" ]; then
+            APPEX="build/Derived/Release-iphoneos/SideStoreMusicWidget.appex"
+          fi
+
+          cp -R "$APPEX" stage/SideStoreMusicWidget.appex
+          cp -R "$HOST_APP/Metadata.appintents" stage/AppMetadata/Metadata.appintents
+
+          (cd stage && zip -qry "$OLDPWD/dist/SideStoreMusicWidget.appex.zip" SideStoreMusicWidget.appex AppMetadata)
           (cd dist && shasum -a 256 SideStoreMusicWidget.appex.zip > SideStoreMusicWidget.appex.sha256)
           ls -lh dist/
           cat dist/SideStoreMusicWidget.appex.sha256
@@ -92,7 +119,7 @@ jobs:
           tag_name: latest-widget
           name: Latest SideStoreMusicWidget.appex
           body: |
-            Unsigned macOS/Xcode-compiled `SideStoreMusicWidget.appex` (iOS 16.1+ Lock Screen & Dynamic Island Live Activity player).
+            Unsigned macOS/Xcode-compiled `SideStoreMusicWidget.appex` + `Metadata.appintents` (iOS 17+ interactive Lock Screen & Dynamic Island Live Activity player).
 
             **Direct download URL:**
             `https://github.com/${{ github.repository }}/releases/download/latest-widget/SideStoreMusicWidget.appex.zip`
